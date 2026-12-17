@@ -50,6 +50,10 @@ prepare auto true
 [[ $(git rev-parse HEAD) == "$start" && -z $(git tag) && ! -s "$GITHUB_OUTPUT" ]]
 grep -Fq 'v1.0.0' "$GITHUB_STEP_SUMMARY"
 expect_release 1.0.0 1
+tagged=$(git rev-parse HEAD)
+prepare retry true
+[[ ! -s "$GITHUB_OUTPUT" && $(git rev-parse HEAD) == "$tagged" && -z $(git status --porcelain) ]]
+grep -Fq '## v1.0.0 ' "$GITHUB_STEP_SUMMARY"
 expect_release 1.0.0 1 retry
 expect_no_release
 commit 'docs: describe installation' -m 'feature: example'

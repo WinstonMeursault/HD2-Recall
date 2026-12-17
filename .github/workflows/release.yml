@@ -14,30 +14,18 @@ on:
         type: boolean
         default: true
 
-permissions:
-  contents: read
-
 concurrency:
   group: recall-release
-  cancel-in-progress: false
 
 jobs:
-  checks:
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner
-    uses: ./.github/workflows/ci.yml
-
   release:
-    needs: checks
-    # Recheck the caller even when only this job is rerun.
     if: >-
       github.ref == 'refs/heads/main' &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner
-    environment: release
-    runs-on: macos-15
+    permissions:
+      contents: write
+    runs-on: ${{ inputs.dry_run && 'ubuntu-latest' || 'macos-15' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,24 +49,19 @@ jobs:
         if: steps.plan.outputs.tag != ''
         with:
           xcode-version: '16.4'
-      - name: Build and verify the tagged revision
+      - name: Check and package the tagged revision
         if: steps.plan.outputs.tag != ''
         run: |
           developer_dir=$(xcode-select -p)
-          DEVELOPER_DIR="$developer_dir" zsh Tools/release.zsh
-
-      # Acquire write access only after validation. PR jobs never see this key.
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        if: steps.plan.outputs.tag != '' && !inputs.dry_run
-        id: app
-        with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
+          export DEVELOPER_DIR="$developer_dir"
+          zsh Tools/quality.zsh
+          zsh Tests/check.zsh
+          zsh Tests/gui.zsh --build-only
+          zsh Tools/release.zsh
       - name: Publish the commit and tag together
         if: steps.plan.outputs.tag != '' && !inputs.dry_run
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.plan.outputs.tag }}
           MODE: ${{ inputs.bump }}
         run: |
@@ -96,7 +79,6 @@ jobs:
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         if: steps.plan.outputs.tag != '' && !inputs.dry_run
         with:
-          token: ${{ steps.app.outputs.token }}
           tag_name: ${{ steps.plan.outputs.tag }}
           name: Recall ${{ steps.plan.outputs.version }}
           body_path: ${{ runner.temp }}/recall-notes.md

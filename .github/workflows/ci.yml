@@ -1,19 +1,26 @@
 name: CI
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
     branches: [main]
-  workflow_call:
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
+
+# A new PR revision includes all earlier commits. Each main push has its own range.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   commits:
     name: Conventional Commits
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      build: ${{ steps.changes.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,28 +30,36 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install -r .github/requirements.txt
-      - name: Check every new commit, excluding the original license
+      - name: Check the squash title
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: cz check --message="$PR_TITLE" --allowed-prefixes
+      - name: Check all incoming commits and detect build changes
+        id: changes
         shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           TIP: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-              BASE=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$TIP" || git rev-list --max-parents=0 "$TIP")
-            else
-              BASE=$(git merge-base origin/main "$TIP")
-            fi
+          if [[ "$BASE" =~ ^0+$ ]]; then
+            BASE=$(git rev-list --max-parents=0 "$TIP")
           fi
           latest=$(git rev-list -1 "$BASE..$TIP")
           if [[ -n "$latest" ]]; then
             cz check --rev-range "$BASE..$TIP" --allowed-prefixes
+          fi
+          changed=$(git diff --name-only "$BASE...$TIP" -- . ':(exclude)*.md' ':(exclude)Preview/')
+          if [[ -n "$changed" ]]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Test versioning on an isolated SHA-256 history
         run: bash Tests/release.sh
 
   swift:
     name: Swift quality and tests
+    needs: commits
+    if: needs.commits.outputs.build == 'true'
     runs-on: macos-15
     timeout-minutes: 20
     steps:

@@ -26,6 +26,8 @@ The first quality check downloads its tools into `.DerivedData/Tools`. To test t
 
 ## Submit a change
 
+CI runs on pushes to `main` and on PRs targeting `main`. Topic branches are checked when a PR opens. Each update checks the whole PR, including its title, and supersedes older runs. Markdown and preview image changes alone skip the macOS build.
+
 1. Fork Recall or create a topic branch if you have write access. Use names such as `feat/command-groups` or `fix/hotkey-repeat`.
 2. Write each commit and the PR title in English using [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). Check locally with `cz check --rev-range origin/main..HEAD --allowed-prefixes`.
 3. Open a PR against `main`. Describe the behavior, include tests and attach a short recording for visible changes. Remove personal information from recordings.
