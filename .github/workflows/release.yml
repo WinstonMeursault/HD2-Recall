@@ -1,0 +1,106 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version change (retry finishes the current tagged release)
+        required: true
+        type: choice
+        options: [auto, patch, minor, major, retry]
+        default: auto
+      dry_run:
+        description: Preview the version and notes without publishing
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recall-release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: checks
+    # Recheck the caller even when only this job is rerun.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    environment: release
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r .github/requirements.txt
+      - name: Prepare the release locally
+        id: plan
+        env:
+          BUMP: ${{ inputs.bump }}
+          PREVIEW: ${{ inputs.dry_run }}
+        run: |
+          git config user.name 'Recall Release'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          bash Tools/prepare-release.sh "$BUMP" "$PREVIEW"
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        if: steps.plan.outputs.tag != ''
+        with:
+          xcode-version: '16.4'
+      - name: Build and verify the tagged revision
+        if: steps.plan.outputs.tag != ''
+        run: |
+          developer_dir=$(xcode-select -p)
+          DEVELOPER_DIR="$developer_dir" zsh Tools/release.zsh
+
+      # Acquire write access only after validation. PR jobs never see this key.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        if: steps.plan.outputs.tag != '' && !inputs.dry_run
+        id: app
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Publish the commit and tag together
+        if: steps.plan.outputs.tag != '' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          MODE: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[] | select(.draft == false) | .tag_name')
+          if grep -Fxq "$TAG" <<< "$published"; then
+            echo "::error::Release $TAG already exists"
+            exit 1
+          fi
+          if [[ "$MODE" != retry ]]; then
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+              push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG"
+          fi
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        if: steps.plan.outputs.tag != '' && !inputs.dry_run
+        with:
+          token: ${{ steps.app.outputs.token }}
+          tag_name: ${{ steps.plan.outputs.tag }}
+          name: Recall ${{ steps.plan.outputs.version }}
+          body_path: ${{ runner.temp }}/recall-notes.md
+          fail_on_unmatched_files: true
+          files: |
+            build/Recall-${{ steps.plan.outputs.version }}.dmg
+            build/Recall-${{ steps.plan.outputs.version }}.dmg.sha256

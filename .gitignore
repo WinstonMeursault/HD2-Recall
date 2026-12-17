@@ -1,0 +1,44 @@
+# macOS, Xcode and local build products
+.DS_Store
+.DerivedData/
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+*.xcarchive/
+*.dSYM/
+*.app/
+*.dmg
+*.pkg
+*.dmg.sha256
+.swiftpm/
+.build/
+.swiftformat.cache
+.venv/
+__pycache__/
+
+# Only the README artwork belongs in the source tree.
+Preview/*
+!Preview/Recall-Light.png
+!Preview/Recall-Dark.png
+!Preview/Recall.gif
+
+# Local credentials and signing material
+.env
+.env.*
+*.p12
+*.pfx
+*.p8
+*.p7b
+*.cer
+*.crt
+*.der
+*.key
+*.pem
+*.csr
+*.certSigningRequest
+*.provisionprofile
+*.mobileprovision
+*.keychain
+*.keychain-db
+AuthKey_*

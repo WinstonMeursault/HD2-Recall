@@ -1,0 +1,25 @@
+[tool.commitizen]
+name = "cz_customize"
+version_provider = "scm"
+version_scheme = "semver"
+tag_format = "v$version"
+version_files = ["Config/Version.xcconfig:MARKETING_VERSION"]
+bump_message = "chore(release): v$new_version"
+update_changelog_on_bump = true
+# Commitizen runs this after stamping the version, before staging the same file.
+# Build 1 already belongs to the first release. Dry runs never execute hooks.
+pre_bump_hooks = [
+    '''if [ "$CZ_PRE_CURRENT_VERSION" != "0.0.0" ]; then LC_ALL=C perl -pi -e 's/^CURRENT_PROJECT_VERSION = (\d+)$/"CURRENT_PROJECT_VERSION = ".($1+1)/e' Config/Version.xcconfig; fi'''
+]
+
+[tool.commitizen.customize]
+schema = "<type>[(scope)][!]: <description>"
+example = "feat(commands): add custom icons"
+schema_pattern = '^(feat|fix|perf|refactor|docs|style|test|build|ci|chore|revert)(\([A-Za-z0-9_./-]+\))?!?: \S.*'
+# Bump detection scans each line, including the commit footer.
+bump_pattern = '^((BREAKING[- ]CHANGE|feat|fix|perf|refactor|docs|style|test|build|ci|chore|revert)(\([A-Za-z0-9_./-]+\))?!?): '
+bump_map = { '^.+!$' = "MAJOR", '^BREAKING[- ]CHANGE' = "MAJOR", '^feat' = "MINOR", '^fix' = "PATCH", '^perf' = "PATCH" }
+changelog_pattern = '^(feat|fix|perf|\w+(\(.+\))?!)(\(.+\))?!?: |(?s:^.*\nBREAKING[- ]CHANGE: )'
+commit_parser = '^(?P<change_type>\w+|BREAKING[- ]CHANGE)(?:\((?P<scope>[^()\n]+)\))?(?P<breaking>!)?: (?P<message>[^\n]+)'
+change_type_map = { feat = "Features", fix = "Fixes", perf = "Performance", "BREAKING-CHANGE" = "BREAKING CHANGE" }
+change_type_order = ["BREAKING CHANGE", "Features", "Fixes", "Performance"]

@@ -1,0 +1,28 @@
+included:
+  - Recall
+  - Installer
+  - Tests
+  - Tools
+
+# AppKit callbacks often have multiline capture lists and compact early exits.
+disabled_rules:
+  - closure_parameter_position
+  - statement_position
+
+opt_in_rules:
+  - contains_over_first_not_nil
+  - empty_count
+  - redundant_nil_coalescing
+  - reduce_boolean
+  - unneeded_override
+
+identifier_name:
+  min_length: 1 # Short geometry and animation variables such as x, y and t.
+line_length: 150
+large_tuple: 4
+function_parameter_count: 7
+cyclomatic_complexity: 15
+# The GUI test programs run a sequence of checks in one entry point.
+function_body_length:
+  warning: 200
+  error: 250

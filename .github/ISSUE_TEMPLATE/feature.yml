@@ -1,0 +1,14 @@
+name: Feature request
+description: Suggest a change to Recall
+title: "[Feature] "
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: How should Recall behave?

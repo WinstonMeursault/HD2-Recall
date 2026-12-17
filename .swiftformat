@@ -1,0 +1,5 @@
+--swiftversion 5.10
+--ranges no-space
+--rules blankLinesAtEndOfScope,blankLinesAtStartOfScope,consecutiveBlankLines,consecutiveSpaces
+--rules linebreakAtEndOfFile,linebreaks,spaceAroundBraces,spaceAroundBrackets,spaceAroundOperators
+--rules spaceAroundParens,spaceInsideBraces,spaceInsideBrackets,spaceInsideParens,trailingSpace
