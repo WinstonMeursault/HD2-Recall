@@ -63,6 +63,7 @@ final class OverlayController {
             guard panel.isKeyWindow else { hide(); return }
         }
         stage.show(on: screen, hud: hud, dim: acceptingInput ? model.dimStrength : 0)
+        if acceptingInput { model.sound.play(.open) }
         setTimeout(.seconds(acceptingInput ? 5 : 2))
     }
 
@@ -83,8 +84,11 @@ final class OverlayController {
             refresh()
         case .arrow(let direction):
             switch session.press(direction) {
-            case .pending: refresh()
+            case .pending:
+                model.sound.play(.input(session.input.count))
+                refresh()
             case .invalid:
+                model.sound.play(.mistake)
                 hud.snapshot.phase = .mistake(direction)
                 correction = Task { [weak self] in
                     try? await Task.sleep(for: .milliseconds(340))
@@ -111,12 +115,16 @@ final class OverlayController {
         let token = invocation
         let screenID = panel.screen?.recallDisplayID
         releaseInput()
+        model.sound.play(.match)
         stage.leave(matched: true) { [weak self] in self?.hud = nil }
         // Never wait for animation completion before starting the action.
         Task { [weak self, model] in
-            do { try await model.perform(command) }
-            catch {
+            do {
+                try await model.perform(command)
+                if self?.invocation == token { model.sound.play(.launched) }
+            } catch {
                 guard let self, self.invocation == token else { return }
+                model.sound.play(.mistake)
                 self.showFailure(error, for: final, on: screenID)
             }
         }
@@ -163,6 +171,7 @@ final class OverlayController {
     }
 
     private func cancel() {
+        if acceptingInput { model.sound.play(.close) }
         invalidateInvocation()
         stage.leave(matched: false) {}
     }

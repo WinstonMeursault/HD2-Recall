@@ -2,6 +2,15 @@
 import Carbon.HIToolbox
 import SwiftUI
 
+private final class SoundRecorder: SoundPlaying {
+    var cues: [SoundCue] = []
+    var volume = 0.0
+
+    func play(_ cue: SoundCue) { cues.append(cue) }
+    func setVolume(_ volume: Double) { self.volume = volume }
+    func suspend() {}
+}
+
 @main @MainActor
 struct FlowChecks {
     static func main() throws {
@@ -18,7 +27,11 @@ struct FlowChecks {
         prefs.set(try JSONEncoder().encode([missing, target]), forKey: "commands.v1")
         let testKey = HotKey(keyCode: UInt32(kVK_F19), modifiers: UInt32(shiftKey))
         prefs.set(try JSONEncoder().encode(testKey), forKey: "hotKey")
-        let model = AppModel(defaults: prefs)
+        let sounds = SoundRecorder()
+        let model = AppModel(defaults: prefs, sound: sounds)
+        precondition(sounds.volume == 0.3)
+        model.soundVolume = 0.71
+        precondition(sounds.volume == 0.71)
         model.footerText = "测试底栏"
         model.panelTransparency = 0.42
         model.recentLimit = 1
@@ -54,7 +67,9 @@ struct FlowChecks {
         precondition(overlay.hud?.snapshot.typed == 2)
         key(kVK_Delete)
         precondition(overlay.hud?.snapshot.typed == 1)
+        key(kVK_DownArrow)
         key(kVK_Escape)
+        precondition(sounds.cues == [.open, .input(1), .mistake, .input(2), .input(2), .close])
         if model.motionEnabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             spin(0.06)
             let stage = app.windows.first { $0.isVisible && $0.frame == screen.frame }
@@ -105,6 +120,7 @@ struct FlowChecks {
         precondition(!overlay.acceptingInput && !panel.isVisible)
         print("Rapid first key, repeat, error, undo, Escape and second trigger passed")
 
+        sounds.cues.removeAll()
         model.onTrigger?()
         key(kVK_UpArrow)
         key(kVK_DownArrow)
@@ -112,6 +128,8 @@ struct FlowChecks {
         spin(0.12)
         guard case .failed = overlay.hud?.snapshot.phase else { fatalError("Missing app needs feedback") }
         precondition(!panel.isKeyWindow && model.commands[0].lastUsed == nil)
+        precondition(sounds.cues == [.open, .input(1), .input(2), .match, .mistake])
+        sounds.cues.removeAll()
         print("Missing app failed passively without changing history")
         model.onTrigger?()
         spin(0.18)
@@ -124,6 +142,7 @@ struct FlowChecks {
         }
         for _ in 0..<60 where model.commands[1].lastUsed == nil { spin(0.05) }
         precondition(model.commands[1].lastUsed != nil, "Real app launch failed")
+        precondition(sounds.cues == [.open, .input(1), .input(2), .match, .launched])
         spin(0.44)
         precondition(!panel.isVisible && overlay.hud == nil && !overlay.stage.isVisible)
         print("Launched real test .app beyond the visible list and updated recent history")
@@ -156,7 +175,7 @@ struct FlowChecks {
         panel.orderOut(nil)
         spin(0.09)
         precondition(!overlay.acceptingInput && overlay.hud == nil)
-        let delayed = AppModel(defaults: prefs) { _ in
+        let delayed = AppModel(defaults: prefs, sound: sounds) { _ in
             try await Task.sleep(for: .milliseconds(320))
             throw LaunchIssue.failed
         }
@@ -177,6 +196,12 @@ struct FlowChecks {
         print("Loss of focus, obsolete failure, and empty list passed")
 
         try model.save(target)
+        try checkMenuAndSettings(model, app: app, spin: spin)
+    }
+}
+
+private extension FlowChecks {
+    static func checkMenuAndSettings(_ model: AppModel, app: NSApplication, spin: (Double) -> Void) throws {
         let delegate = RecallDelegate(model: model)
         delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
         defer { delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
@@ -209,7 +234,7 @@ struct FlowChecks {
         try checkEditor(model, spin: spin)
     }
 
-    private static func checkEditor(_ model: AppModel, spin: (Double) -> Void) throws {
+    static func checkEditor(_ model: AppModel, spin: (Double) -> Void) throws {
         let window = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 780, height: 540),
                              styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
         let host = NSHostingView(rootView: SettingsView(model: model, page: .general))

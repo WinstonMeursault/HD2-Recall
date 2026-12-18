@@ -22,6 +22,9 @@ plist="$app/Contents/Info.plist"
     { print -u2 "Built app disagrees with Config/Version.xcconfig"; exit 1; }
 lipo "$app/Contents/MacOS/Recall" -verify_arch arm64 x86_64
 codesign --verify --all-architectures --deep --strict "$app"
+for clip in Recall/Audio/Sounds/*.wav; do
+    cmp "$clip" "$app/Contents/Resources/${clip:t}"
+done
 for arch in arm64 x86_64; do
     entitlements=$(codesign -d --arch "$arch" --entitlements - --xml "$app")
     if [[ "$entitlements" == *com.apple.security.get-task-allow* ]]; then

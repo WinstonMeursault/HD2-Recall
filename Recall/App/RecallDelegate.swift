@@ -61,6 +61,7 @@ final class RecallDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSW
 
     func applicationWillTerminate(_ notification: Notification) {
         model.stop()
+        model.sound.suspend()
         overlay?.hide()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NSStatusBar.system.removeStatusItem(statusItem)
@@ -95,7 +96,14 @@ final class RecallDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSW
         overlay?.toggle()
     }
 
-    @objc private func endSession() { overlay?.hide() }
+    @objc private func endSession(_ notification: Notification) {
+        overlay?.hide()
+        if notification.name == NSWorkspace.sessionDidResignActiveNotification ||
+            notification.name == NSWorkspace.willSleepNotification ||
+            notification.name == NSWorkspace.screensDidSleepNotification {
+            model.sound.suspend()
+        }
+    }
 
     @objc private func showSettings() {
         overlay?.hide()

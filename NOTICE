@@ -1,0 +1,12 @@
+Recall
+
+The interface sounds in Recall/Audio/Sounds are edited excerpts from
+HELLDIVERS 2 (Arrowhead Game Studios, Sony Interactive Entertainment).
+They were trimmed, faded and level-balanced for the launcher.
+Recall's Apache 2.0 license does not grant rights to these game assets.
+
+Sound bank source
+https://github.com/Dekr0/hd2_audio_db/releases/tag/build_15016
+
+Media ID reference
+https://github.com/mirobeka/stratagym/blob/7236ab478e8ac562a661415416c459b4cb64cf73/Assets/Scripts/Trainer.cs#L1327-L1347

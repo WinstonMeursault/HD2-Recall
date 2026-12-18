@@ -9,6 +9,8 @@ source Tests/sources.zsh
 args=(-swift-version 5 -warnings-as-errors -module-cache-path "$out/ModuleCache.noindex" -parse-as-library)
 xcrun swiftc $args Recall/Core/*.swift Tests/CoreChecks.swift -o "$out/CoreChecks"
 "$out/CoreChecks"
+xcrun swiftc $args Recall/Audio/*.swift Tests/AudioChecks.swift -o "$out/AudioChecks"
+"$out/AudioChecks" Recall/Audio/Sounds
 xcrun swiftc $args Recall/Input/HotKey.swift Tests/HotKeyChecks.swift -o "$out/HotKeyChecks"
 "$out/HotKeyChecks"
 xcrun swiftc $args Recall/App/CommandIconStore.swift Tests/IconChecks.swift -o "$out/IconChecks"

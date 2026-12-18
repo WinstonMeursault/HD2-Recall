@@ -3,6 +3,7 @@ import SwiftUI
 struct GeneralSettings: View {
     @ObservedObject var model: AppModel
     @StateObject private var scrollStyle = SettingsScrollStyle.Policy()
+    @State private var volumeBeforeEditing: Double?
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
@@ -28,6 +29,9 @@ struct GeneralSettings: View {
                     ForEach(1...8, id: \.self) { Text("\($0) 条").tag($0) }
                 }
                 .help("只限制呼出时显示的条数，输入时仍会匹配全部已启用指令。")
+                percentage("战备音量", value: $model.soundVolume, range: AppModel.volumeRange, step: 0.01,
+                           zeroLabel: Text("关闭"), onEditingChanged: editVolume)
+                    .help("调至最左端关闭战备音效。")
             }
             Section("外观") {
                 percentage("背景压暗", value: $model.dimStrength, range: AppModel.dimRange, step: 0.02)
@@ -68,20 +72,32 @@ struct GeneralSettings: View {
         .padding(.top, -14)
     }
 
-    private func percentage(_ label: String, value: Binding<Double>,
-                            range: ClosedRange<Double>, step: Double) -> some View {
+    private func editVolume(_ editing: Bool) {
+        if editing {
+            volumeBeforeEditing = model.soundVolume
+        } else {
+            defer { volumeBeforeEditing = nil }
+            guard let initial = volumeBeforeEditing, model.soundVolume != initial, model.soundVolume > 0 else { return }
+            model.sound.play(.input(1))
+        }
+    }
+
+    private func percentage(_ label: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double,
+                            zeroLabel: Text? = nil, onEditingChanged: @escaping (Bool) -> Void = { _ in }) -> some View {
         let steppedValue = Binding(get: { value.wrappedValue }, set: { next in
             let rounded = (next / step).rounded() * step
             if rounded != value.wrappedValue { value.wrappedValue = rounded }
         })
         let percentage = Text(value.wrappedValue, format: .percent.precision(.fractionLength(0)))
+        let readout = value.wrappedValue == 0 ? (zeroLabel ?? percentage) : percentage
         return LabeledContent(label) {
             HStack {
-                Slider(value: steppedValue, in: range)
+                Slider(value: steppedValue, in: range, onEditingChanged: onEditingChanged)
                     .accessibilityLabel(label)
-                    .accessibilityValue(percentage)
-                percentage
+                    .accessibilityValue(readout)
+                readout
                     .monospacedDigit().frame(width: 48, alignment: .trailing)
+                    .accessibilityHidden(true)
             }
             .frame(width: 314)
         }

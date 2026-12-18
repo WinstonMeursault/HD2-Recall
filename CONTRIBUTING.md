@@ -46,5 +46,6 @@ The release workflow manages the version, build number and changelog. See the [m
 
 - `Recall/Core` validates commands and matches input. An exact hit completes immediately. Candidate display limits never restrict matching.
 - `Recall/App` stores preferences, resolves applications and executes actions. Preserve existing `commands.v1` data during migrations.
+- `Recall/Audio` mixes short interface sounds independently of the panel. Keep clips in 48 kHz stereo WAV format. The audio checks render offline without using the speakers.
 - `Recall/Input` owns the global trigger. `Recall/Overlay` separates the temporary key window from the passive animated panel.
 - `Recall/Settings` manages command drafts, preferences and the login item. Keep edits reversible until the user saves.

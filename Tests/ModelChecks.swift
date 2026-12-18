@@ -41,6 +41,7 @@ enum ModelChecks {
         precondition(fresh.commandOrder == .recent)
         precondition(fresh.recentLimit == 5 && fresh.motionEnabled && fresh.hotKey == .defaultValue)
         precondition(fresh.dimStrength == 0.36 && fresh.panelTransparency == 0.22)
+        precondition(fresh.soundVolume == 0.3)
         precondition(fresh.footerText == "愿自由与你同在")
         for command in fresh.commands { fresh.remove(command) }
         // Upgrade a profile with an existing dimmer preference and no HUD personalization.
@@ -49,6 +50,7 @@ enum ModelChecks {
         defaults.set(0.14, forKey: "dimStrength")
         let model = load()
         precondition(model.commands.isEmpty && model.hotKey == custom)
+        checkSoundVolume(model, defaults: defaults)
         precondition(model.dimStrength == 0.14 && model.panelTransparency == 0.22)
         precondition(model.footerText == "愿自由与你同在")
         model.panelTransparency = 0.07
@@ -178,6 +180,24 @@ enum ModelChecks {
         precondition(load().recentLimit == 1)
         precondition(defaults.data(forKey: "commands.v1") == damaged && defaults.data(forKey: "hotKey") == damaged)
         print("Recall model, persistence, resolver and simulated execution checks passed")
+    }
+
+    private static func checkSoundVolume(_ model: AppModel, defaults: UserDefaults) {
+        func restored() -> Double { AppModel(defaults: defaults).soundVolume }
+        precondition(model.soundVolume == 0.3, "Existing profiles should inherit the default volume")
+        for (input, expected) in [(0.67, 0.67), (0, 0), (1.4, 1), (-0.1, 0), (.nan, 0.3), (0.01, 0.01)] {
+            model.soundVolume = input
+            precondition(model.soundVolume == expected && restored() == expected)
+        }
+        defaults.set(-2.0, forKey: "soundVolume")
+        precondition(restored() == 0)
+        defaults.set(1.5, forKey: "soundVolume")
+        precondition(restored() == 1)
+        defaults.set(Double.infinity, forKey: "soundVolume")
+        precondition(restored() == 0.3)
+        defaults.set("invalid", forKey: "soundVolume")
+        precondition(restored() == 0.3)
+        defaults.removeObject(forKey: "soundVolume")
     }
 
     private static func checkIconLifecycle(_ first: Command, source: String) throws {

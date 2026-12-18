@@ -3,6 +3,8 @@ import SwiftUI
 @MainActor
 final class AppModel: ObservableObject {
     nonisolated static let dimRange = 0.0...0.60
+    nonisolated static let volumeRange = 0.0...1.0
+    nonisolated static let defaultSoundVolume = 0.3
     nonisolated static let transparencyRange = 0.0...1.0
     nonisolated static let defaultPanelTransparency = 0.22
     nonisolated static let defaultFooterText = "愿自由与你同在"
@@ -14,6 +16,7 @@ final class AppModel: ObservableObject {
         static let hotKey = "hotKey"
         static let commandOrder = "commandOrder"
         static let recentLimit = "recentLimit"
+        static let soundVolume = "soundVolume"
         static let motionEnabled = "motionEnabled"
         static let dimStrength = "dimStrength"
         static let panelTransparency = "panelTransparency"
@@ -21,6 +24,7 @@ final class AppModel: ObservableObject {
     }
 
     let iconStore: CommandIconStore
+    let sound: SoundPlaying
     private let defaults: UserDefaults
     private let execute: (CommandAction) async throws -> Void
     private lazy var shortcut = GlobalHotKey { [weak self] in self?.onTrigger?() }
@@ -42,9 +46,21 @@ final class AppModel: ObservableObject {
     @Published var dimStrength: Double {
         didSet { defaults.set(dimStrength, forKey: Key.dimStrength) }
     }
-    // Normalize before publishing so the HUD and the settings preview see the same values.
+    // Normalize values before publishing them to the UI and services.
+    @Published private var storedVolume: Double
     @Published private var storedTransparency: Double
     @Published private var storedFooter: String
+
+    var soundVolume: Double {
+        get { storedVolume }
+        set {
+            let volume = Self.volume(newValue)
+            guard volume != storedVolume else { return }
+            storedVolume = volume
+            sound.setVolume(volume)
+            defaults.set(volume, forKey: Key.soundVolume)
+        }
+    }
 
     var panelTransparency: Double {
         get { storedTransparency }
@@ -62,6 +78,10 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private static func volume(_ value: Double) -> Double {
+        value.isFinite ? min(volumeRange.upperBound, max(volumeRange.lowerBound, value)) : defaultSoundVolume
+    }
+
     private static func transparency(_ value: Double) -> Double {
         value.isFinite ? min(transparencyRange.upperBound, max(transparencyRange.lowerBound, value)) : defaultPanelTransparency
     }
@@ -71,13 +91,14 @@ final class AppModel: ObservableObject {
         return String(parts.joined(separator: " ").prefix(footerLimit))
     }
 
-    init(defaults: UserDefaults = .standard, iconStore: CommandIconStore = .shared,
+    init(defaults: UserDefaults = .standard, iconStore: CommandIconStore = .shared, sound: SoundPlaying = SoundEffects(),
          execute: @escaping (CommandAction) async throws -> Void = { try await ActionExecutor().execute($0) }) {
         self.execute = execute
         self.defaults = defaults
         self.iconStore = iconStore
+        self.sound = sound
         defaults.register(defaults: [
-            Key.recentLimit: 5, Key.motionEnabled: true, Key.dimStrength: 0.36,
+            Key.recentLimit: 5, Key.soundVolume: Self.defaultSoundVolume, Key.motionEnabled: true, Key.dimStrength: 0.36,
             Key.panelTransparency: Self.defaultPanelTransparency, Key.footerText: Self.defaultFooterText
         ])
         let decoder = JSONDecoder()
@@ -91,11 +112,13 @@ final class AppModel: ObservableObject {
         hotKey = decode(HotKey.self, forKey: Key.hotKey) ?? .defaultValue
         commandOrder = defaults.string(forKey: Key.commandOrder).flatMap(CommandOrder.init(rawValue:)) ?? .recent
         recentLimit = min(8, max(1, defaults.integer(forKey: Key.recentLimit)))
+        storedVolume = Self.volume(defaults.object(forKey: Key.soundVolume) as? Double ?? Self.defaultSoundVolume)
         motionEnabled = defaults.bool(forKey: Key.motionEnabled)
         dimStrength = min(Self.dimRange.upperBound, max(Self.dimRange.lowerBound, defaults.double(forKey: Key.dimStrength)))
         let transparency = defaults.object(forKey: Key.panelTransparency) as? Double
         storedTransparency = Self.transparency(transparency ?? Self.defaultPanelTransparency)
         storedFooter = Self.singleLine(defaults.string(forKey: Key.footerText) ?? Self.defaultFooterText)
+        sound.setVolume(storedVolume)
     }
 
     func start() {
